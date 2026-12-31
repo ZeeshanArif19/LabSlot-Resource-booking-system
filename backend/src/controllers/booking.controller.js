@@ -24,13 +24,14 @@ exports.createBooking = asyncHandler(async (req, res) => {
   if (!isValidDateString(bookingDate)) {
     throw new AppError('bookingDate must be in YYYY-MM-DD format.', 400);
   }
-  if (isPastDate(bookingDate)) {
+  const now = new Date();
+  if (isPastDate(bookingDate, now)) {
     throw new AppError('Cannot book a date in the past.', 400);
   }
   if (!isValidSlot(timeSlot)) {
     throw new AppError('Invalid timeSlot.', 400);
   }
-  if (isPastSlotToday(bookingDate, timeSlot)) {
+  if (isPastSlotToday(bookingDate, timeSlot, now)) {
     throw new AppError('Cannot book a time slot that has already started or passed.', 400);
   }
   if (!isNonEmptyString(purpose)) {

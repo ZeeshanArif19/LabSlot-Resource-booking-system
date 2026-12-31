@@ -83,7 +83,8 @@ exports.getAvailability = asyncHandler(async (req, res) => {
     throw new AppError('Resource not found.', 404);
   }
 
-  const date = req.query.date || todayString();
+  const now = new Date();
+  const date = req.query.date || todayString(now);
   if (!isValidDateString(date)) {
     throw new AppError('Date must be in YYYY-MM-DD format.', 400);
   }
@@ -95,13 +96,13 @@ exports.getAvailability = asyncHandler(async (req, res) => {
   }).select('timeSlot status studentId');
 
   const bySlot = new Map(activeBookings.map((b) => [b.timeSlot, b]));
-  const dateInPast = isPastDate(date);
+  const dateInPast = isPastDate(date, now);
   const currentUserId = req.user ? req.user.id : null;
   const isAdmin = Boolean(req.user && req.user.role === 'ADMIN');
 
   const slots = FIXED_SLOTS.map((timeSlot) => {
     const existing = bySlot.get(timeSlot);
-    const past = dateInPast || isPastSlotToday(date, timeSlot);
+    const past = dateInPast || isPastSlotToday(date, timeSlot, now);
     const isMine = existing ? existing.studentId.toString() === currentUserId : false;
     let state = 'AVAILABLE';
     if (existing) {
