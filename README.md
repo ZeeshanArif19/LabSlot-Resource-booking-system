@@ -181,6 +181,9 @@ npm run preview
 ### Booking Request Submitted (`MY PENDING`)
 ![Booking Request Submitted](docs/screenshots/slot-booking-submitted.png)
 
+### Slot Availability — Other Student View (`BOOKED`)
+![Slot Booked Other User](docs/screenshots/slot-booked-other-user.png)
+
 ### Student — My Bookings (Pending)
 ![My Bookings Pending](docs/screenshots/my-bookings-pending.png)
 
@@ -223,3 +226,47 @@ The Vitest + Supertest integration suite uses `mongodb-memory-server` (or an ins
 - **Image URLs Only**: Resources accept external `http`/`https` image URLs; direct file uploads are not implemented.
 - **Pagination UI**: Backend endpoints support `page` and `limit`, but the current frontend loads a single page of results without page controls.
 - **Manual Search on Admin Queue**: The admin bookings queue filters by status and date, but does not yet provide a text search bar or resource dropdown filter in the UI.
+
+---
+
+## Code0 Usage Experience
+
+Code0 was used as an AI-assisted development tool throughout the development of LabSlot. It helped with project planning, implementation, code organization and testing. I reviewed the generated implementation and used tests, build checks and manual workflow testing to verify the application.
+
+### 1. Project Architecture and Development Planning
+
+**Activity:** Requirement analysis and architecture design.
+
+- **How Code0 helped:** Used Code0 to analyse the project requirements and propose the application architecture, including the folder structure, MongoDB schemas, REST API endpoints, authentication strategy, booking conflict prevention and frontend component structure.
+- **Independent verification:** Reviewed the proposed architecture against the assignment requirements and refined the scope to avoid unnecessary complexity. Particular attention was given to role-based access, resource management and booking rules.
+- **Outcome:** Established a clear implementation plan with separate backend and frontend modules, three primary MongoDB models and a well-defined booking workflow.
+
+### 2. Backend Development and Authentication
+
+**Activity:** Implementing the backend foundation, authentication and resource management.
+
+- **How Code0 helped:** Assisted in scaffolding the Express backend, creating Mongoose models and indexes, implementing authentication endpoints, authorization middleware, the admin seed script and resource management APIs.
+- **Independent verification:** Reviewed the authentication and authorization implementation, checked that public registration could not create administrator accounts, and used the backend test suite to verify API behaviour.
+- **Outcome:** Implemented a structured REST API with JWT authentication, password hashing, role-based access control and resource management functionality.
+
+### 3. Booking Logic and Conflict Prevention
+
+**Activity:** Implementing the core booking workflow and handling booking conflicts.
+
+- **How Code0 helped:** Assisted in implementing booking creation, availability checking, booking status transitions, administrative approval/rejection and cancellation logic. It also helped implement database-level protection against conflicting reservations.
+- **Independent verification:** Reviewed the booking rules and database indexes, and checked the implementation through backend tests covering booking operations and conflict scenarios.
+- **Outcome:** Implemented the core reservation workflow, including protection against double bookings and controlled transitions between booking statuses.
+
+### 4. Frontend Integration, Testing and Code Review
+
+**Activity:** Building the frontend and verifying the complete application.
+
+- **How Code0 helped:** Assisted in scaffolding the React application, setting up routing, Tailwind CSS, the API client and authentication context. It also helped develop the student and administrator interfaces.
+- **Independent verification:** Ran the backend test suite and frontend production build, reviewed the application behaviour and performed manual workflow checks across the student and administrator interfaces.
+- **Outcome:** Completed the frontend-backend integration and verified the major application workflows before preparing the project for submission.
+
+### Overall Experience
+
+Code0 was useful for accelerating initial implementation and maintaining a structured development workflow. However, generated code still required review and verification, particularly around authentication, authorization and booking conflict handling.
+
+The experience reinforced the importance of treating AI-generated code as a development aid rather than assuming that generated implementations are automatically correct.
