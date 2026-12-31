@@ -1,42 +1,153 @@
 # LabSlot — Campus Resource Booking System
 
-LabSlot is a full-stack campus lab and equipment booking platform with role-based access (`STUDENT` and `ADMIN`), fixed hourly time slots (09:00–17:00), and atomic conflict prevention via MongoDB partial unique indexes.
+LabSlot is a full-stack web application for managing and reserving campus lab rooms, workstations, and shared equipment. Students can browse active resources, view live hourly slot availability, and submit booking requests, while administrators review requests, leave remarks, and manage the resource catalog.
 
-## Project Structure
+## Features
 
-- `backend/` — Express + Mongoose REST API with Vitest/Supertest integration tests
-  - `src/models/` — `User`, `Resource`, `Booking`
-  - `src/controllers/` — Auth, Resource, Booking logic
-  - `src/routes/` — `/api/auth`, `/api/resources`, `/api/bookings`
-  - `src/middleware/` — JWT auth (`authenticate`, `optionalAuthenticate`, `requireRole`) & central error handler
-  - `src/scripts/seedAdmin.js` — Admin seed script
-  - `tests/` — Integration tests using `mongodb-memory-server`
-- `frontend/` — React + Vite + Tailwind CSS SPA
-  - `src/api/client.js` — Fetch API client with Bearer token auth
-  - `src/context/AuthContext.jsx` — Session & role management
-  - `src/pages/` — Resources catalog, slot availability & booking, student bookings, admin queue, admin resource manager
+### Student Features
+- **Account Registration & Authentication**: Self-registration creates `STUDENT` accounts (elevated roles in request payloads are ignored). Sessions use signed JWT Bearer tokens.
+- **Resource Catalog**: Browse active campus resources with live search (name, description, location, category) and category filter pills.
+- **Live Slot Availability**: Pick any date to view all 8 fixed one-hour slots (`09:00`–`17:00`) with real-time status badges (`AVAILABLE`, `PENDING`, `APPROVED`, `PAST`, and personal `MY PENDING` / `MY APPROVED` indicators).
+- **Booking Requests & Tracking**: Submit a booking request with a purpose note, filter personal bookings by status (`PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`), view admin remarks, and cancel active bookings to immediately release the slot.
 
-## Getting Started
+### Admin Features
+- **Bookings Queue**: View all student booking requests with status and date filters.
+- **Approval Workflow**: Approve `PENDING` bookings or reject `PENDING`/`APPROVED` bookings with optional remarks. Rejections atomically release the slot so other students can book it.
+- **Resource Management**: Create, edit, and soft-delete (deactivate/reactivate) resources. Deactivated resources are hidden from students while preserving historical booking records.
 
-### 1. Backend
+### Conflict Prevention & Reliability
+- **Atomic Double-Booking Prevention**: Active bookings (`PENDING` or `APPROVED`) store an `activeSlotKey` (`<resourceId>:<bookingDate>:<timeSlot>`) backed by a MongoDB **partial unique index** (`{ activeSlotKey: { $type: 'string' } }`), preventing race-condition double bookings at the database layer.
+- **Clean Slot Release**: Cancelling or rejecting a booking atomically `$unset`s `activeSlotKey`, allowing multiple cancelled/rejected records for the same slot without duplicate-key collisions.
+- **Per-Student Overlap Check**: Prevents a single student from holding two active bookings for the same date and time slot across different resources.
+- **Date & Slot Validation**: Rejects past dates, malformed calendar dates, invalid slot strings, and time slots that have already started today.
+
+---
+
+## Technologies Used & Architecture
+
+### Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| **Frontend** | React 18, Vite 5, React Router 6, Tailwind CSS 3, Lucide React |
+| **Backend** | Node.js, Express 4, Mongoose 8, JSON Web Tokens (`jsonwebtoken`), `bcryptjs`, CORS, `dotenv` |
+| **Database** | MongoDB (local or Atlas) |
+| **Testing** | Vitest, Supertest, `mongodb-memory-server` |
+
+### Application Architecture
+
+```mermaid
+flowchart LR
+    Client["React + Vite SPA\n(localhost:5173)"] -->|"Proxy /api"| API["Express REST API\n(localhost:4000)"]
+    API --> Auth["JWT Auth & RBAC Middleware"]
+    Auth --> Controllers["Controllers\n(Auth, Resource, Booking)"]
+    Controllers --> Models["Mongoose Models\n(User, Resource, Booking)"]
+    Models --> DB[("MongoDB")]
+```
+
+### Project Structure
+
+```text
+LabSlot-Resource-booking-system/
+├── backend/
+│   ├── src/
+│   │   ├── config/          # Environment validation & MongoDB connection
+│   │   ├── controllers/     # auth, resource, booking request handlers
+│   │   ├── middleware/      # JWT authentication, optional auth, RBAC, error handler
+│   │   ├── models/          # User, Resource, Booking schemas & indexes
+│   │   ├── routes/          # /api/auth, /api/resources, /api/bookings
+│   │   ├── scripts/         # seedAdmin.js (idempotent admin bootstrap)
+│   │   ├── utils/           # AppError, asyncHandler, jwt, slots, validators
+│   │   ├── app.js           # Express app configuration
+│   │   └── server.js        # Entry point (env check, DB connect, listen)
+│   ├── tests/               # Integration tests (auth, resources, bookings)
+│   ├── .env.example
+│   ├── package.json
+│   └── vitest.config.js
+└── frontend/
+    ├── src/
+    │   ├── api/             # Fetch API client with Bearer token injection
+    │   ├── components/      # Layout, ProtectedRoute, StatusBadge
+    │   ├── context/         # AuthContext (session & role state)
+    │   ├── pages/           # Login, Register, Resources, Detail, MyBookings, Admin pages
+    │   ├── utils/           # Date & slot formatting helpers
+    │   ├── App.jsx          # Route definitions
+    │   ├── index.css        # Tailwind directives & shared utility classes
+    │   └── main.jsx
+    ├── index.html
+    ├── package.json
+    ├── postcss.config.js
+    ├── tailwind.config.js
+    └── vite.config.js       # Dev server & /api proxy to backend
+```
+
+### Core API Endpoints
+
+| Group | Method | Endpoint | Access | Description |
+| --- | --- | --- | --- | --- |
+| **Auth** | `POST` | `/api/auth/register` | Public | Register a new `STUDENT` account |
+| **Auth** | `POST` | `/api/auth/login` | Public | Authenticate and receive JWT + user |
+| **Auth** | `GET` | `/api/auth/me` | Authenticated | Get the current user profile |
+| **Resources** | `GET` | `/api/resources` | Public / Optional Auth | List resources (search, category, pagination; admin `includeInactive`) |
+| **Resources** | `GET` | `/api/resources/:id` | Public / Optional Auth | Get single resource details |
+| **Resources** | `GET` | `/api/resources/:id/availability` | Public / Optional Auth | Get fixed hourly slot availability for `?date=YYYY-MM-DD` |
+| **Resources** | `POST` | `/api/resources` | `ADMIN` | Create a new resource |
+| **Resources** | `PATCH` | `/api/resources/:id` | `ADMIN` | Update resource fields or `isActive` status |
+| **Resources** | `DELETE` | `/api/resources/:id` | `ADMIN` | Soft-delete (deactivate) a resource |
+| **Bookings** | `POST` | `/api/bookings` | `STUDENT` | Create a `PENDING` booking request |
+| **Bookings** | `GET` | `/api/bookings/me` | Authenticated | List current user's bookings (optional `?status=`) |
+| **Bookings** | `GET` | `/api/bookings` | `ADMIN` | List all bookings (filters: `status`, `resourceId`, `date`) |
+| **Bookings** | `GET` | `/api/bookings/:id` | Owner / `ADMIN` | View a single booking |
+| **Bookings** | `PATCH` | `/api/bookings/:id/cancel` | Owner `STUDENT` | Cancel a booking and release the slot |
+| **Bookings** | `PATCH` | `/api/bookings/:id/approve` | `ADMIN` | Approve a `PENDING` booking with optional remarks |
+| **Bookings** | `PATCH` | `/api/bookings/:id/reject` | `ADMIN` | Reject an active booking and release the slot |
+
+---
+
+## Installation and Execution Instructions
+
+### Prerequisites
+- **Node.js** 18+ and **npm**
+- **MongoDB** running locally (default `mongodb://127.0.0.1:27017/labslot`) or a MongoDB Atlas URI
+
+### 1. Backend Setup
 
 ```bash
 cd backend
-cp .env.example .env
-# Edit .env with your MongoDB URI, JWT_SECRET, and admin credentials
 npm install
+cp .env.example .env
+```
+
+Edit `backend/.env` with your configuration:
+
+```env
+PORT=4000
+MONGODB_URI=mongodb://127.0.0.1:27017/labslot
+JWT_SECRET=replace-this-with-a-long-random-secret
+JWT_EXPIRES_IN=7d
+
+ADMIN_NAME=Lab Admin
+ADMIN_EMAIL=admin@labslot.local
+ADMIN_PASSWORD=Admin@123
+```
+
+Seed the initial admin account (safe to re-run):
+
+```bash
 npm run seed:admin
+```
+
+Start the backend API server:
+
+```bash
 npm run dev
 ```
 
-Run backend tests:
+The API will be available at `http://localhost:4000` (health check: `GET /health`).
 
-```bash
-cd backend
-npm test
-```
+### 2. Frontend Setup
 
-### 2. Frontend
+In a second terminal:
 
 ```bash
 cd frontend
@@ -44,4 +155,71 @@ npm install
 npm run dev
 ```
 
-The Vite dev server runs on `http://localhost:5173` and proxies `/api` requests to `http://localhost:4000`.
+Open `http://localhost:5173` in your browser. Vite proxies all `/api/*` requests to `http://localhost:4000`.
+
+### 3. Production Build (Frontend)
+
+```bash
+cd frontend
+npm run build
+npm run preview
+```
+
+---
+
+## Screenshots & Demonstration
+
+### Resource Catalog
+![Resource Catalog](docs/screenshots/resources-catalog.png)
+
+### Student Registration
+![Student Registration](docs/screenshots/register.png)
+
+### Slot Availability (Public View)
+![Slot Availability](docs/screenshots/slot-availability.png)
+
+### Booking Request Submitted (`MY PENDING`)
+![Booking Request Submitted](docs/screenshots/slot-booking-submitted.png)
+
+### Student — My Bookings (Pending)
+![My Bookings Pending](docs/screenshots/my-bookings-pending.png)
+
+### Student — My Bookings (Approved with Admin Remarks)
+![My Bookings Approved](docs/screenshots/my-bookings-approved.png)
+
+### Admin — Bookings Queue
+![Admin Bookings Queue](docs/screenshots/admin-bookings.png)
+
+### Admin — Approve Booking Modal
+![Admin Approve Booking Modal](docs/screenshots/admin-approve-modal.png)
+
+### Admin — Manage Resources
+![Admin Manage Resources](docs/screenshots/admin-resources.png)
+
+### Admin — Add Resource Modal
+![Admin Add Resource Modal](docs/screenshots/admin-add-resource.png)
+
+---
+
+## Testing and Known Limitations
+
+### Running the Backend Tests
+
+```bash
+cd backend
+npm test
+```
+
+The Vitest + Supertest integration suite uses `mongodb-memory-server` (or an installed local `mongod` binary if available offline) and covers **3 test files / 13 tests**:
+- **Auth (`tests/auth.test.js`)**: Student registration, ignoring elevated roles, duplicate email (`409`), login success/failure, and `/api/auth/me` token validation.
+- **Resources (`tests/resources.test.js`)**: Admin create/update/soft-delete, student mutation rejection (`403`), search & category filtering, and hourly slot availability.
+- **Bookings (`tests/bookings.test.js`)**: Double-booking prevention, concurrent race-condition booking via unique index (`[201, 409]`), per-student overlap rejection, past date & invalid slot rejection, multiple cancellations/rejections without index collision, owner-only cancellation, and admin approve/reject workflows.
+
+### Known Limitations
+- **Fixed Hourly Slots & Local Timezone**: Slots are hardcoded to one-hour blocks between `09:00` and `17:00` and compared against the server's local clock/date (`toDateString` / `getHours`). Multi-campus or timezone-aware deployments would need per-resource schedules and explicit timezone handling.
+- **No Email / Push Notifications**: Students are not automatically notified by email when an admin approves, rejects, or adds remarks to a booking; status updates are viewed in the app.
+- **No Automated Frontend Tests**: Only the backend has automated integration tests; the frontend is currently verified with `vite build` and manual checks.
+- **Token Storage in `localStorage`**: JWTs are stored in `localStorage` rather than `HttpOnly` cookies, and there is no refresh-token rotation or server-side token revocation list.
+- **Image URLs Only**: Resources accept external `http`/`https` image URLs; direct file uploads are not implemented.
+- **Pagination UI**: Backend endpoints support `page` and `limit`, but the current frontend loads a single page of results without page controls.
+- **Manual Search on Admin Queue**: The admin bookings queue filters by status and date, but does not yet provide a text search bar or resource dropdown filter in the UI.
