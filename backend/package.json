@@ -1,0 +1,25 @@
+{
+  "name": "labslot-backend",
+  "version": "1.0.0",
+  "description": "LabSlot - Campus Resource Booking System backend",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "vitest run",
+    "seed:admin": "node src/scripts/seedAdmin.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.0.0"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^9.1.0",
+    "supertest": "^6.3.3",
+    "vitest": "^1.2.0"
+  }
+}
