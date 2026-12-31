@@ -70,7 +70,7 @@ describe('Bookings API & Conflict Rules', () => {
       .send(payload);
     expect(second.status).toBe(409);
 
-    // Availability endpoint reflects the PENDING slot
+    // Availability endpoint reflects the PENDING slot for the owner
     const avail = await request(app)
       .get(`/api/resources/${resourceA._id}/availability?date=${date}`)
       .set('Authorization', `Bearer ${student1Token}`);
@@ -78,6 +78,24 @@ describe('Bookings API & Conflict Rules', () => {
     expect(slot.status).toBe('PENDING');
     expect(slot.available).toBe(false);
     expect(slot.isMine).toBe(true);
+
+    // Other students and public viewers see BOOKED (not PENDING/APPROVED)
+    const otherAvail = await request(app)
+      .get(`/api/resources/${resourceA._id}/availability?date=${date}`)
+      .set('Authorization', `Bearer ${student2Token}`);
+    const otherSlot = otherAvail.body.slots.find((s) => s.timeSlot === '10:00');
+    expect(otherSlot.status).toBe('BOOKED');
+    expect(otherSlot.available).toBe(false);
+    expect(otherSlot.isMine).toBe(false);
+
+    // Admin still sees the exact booking status
+    const adminAvail = await request(app)
+      .get(`/api/resources/${resourceA._id}/availability?date=${date}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const adminSlot = adminAvail.body.slots.find((s) => s.timeSlot === '10:00');
+    expect(adminSlot.status).toBe('PENDING');
+    expect(adminSlot.available).toBe(false);
+    expect(adminSlot.isMine).toBe(false);
   });
 
   it('prevents concurrent race-condition double booking via unique index', async () => {

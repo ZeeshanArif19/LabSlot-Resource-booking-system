@@ -97,13 +97,16 @@ exports.getAvailability = asyncHandler(async (req, res) => {
   const bySlot = new Map(activeBookings.map((b) => [b.timeSlot, b]));
   const dateInPast = isPastDate(date);
   const currentUserId = req.user ? req.user.id : null;
+  const isAdmin = Boolean(req.user && req.user.role === 'ADMIN');
 
   const slots = FIXED_SLOTS.map((timeSlot) => {
     const existing = bySlot.get(timeSlot);
     const past = dateInPast || isPastSlotToday(date, timeSlot);
+    const isMine = existing ? existing.studentId.toString() === currentUserId : false;
     let state = 'AVAILABLE';
     if (existing) {
-      state = existing.status; // PENDING or APPROVED
+      // Only the booking owner and admins see PENDING/APPROVED; others see BOOKED.
+      state = isMine || isAdmin ? existing.status : 'BOOKED';
     } else if (past) {
       state = 'PAST';
     }
@@ -112,7 +115,7 @@ exports.getAvailability = asyncHandler(async (req, res) => {
       timeSlot,
       status: state,
       available: state === 'AVAILABLE',
-      isMine: existing ? existing.studentId.toString() === currentUserId : false,
+      isMine,
     };
   });
 
