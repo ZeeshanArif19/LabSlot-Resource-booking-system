@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, MapPin, Layers, ArrowRight } from 'lucide-react';
+import { Search, MapPin, Layers, ArrowRight, AlertCircle } from 'lucide-react';
 import { api } from '../api/client';
+import Pagination from '../components/Pagination';
+
+const PAGE_LIMIT = 12;
 
 export default function ResourcesPage() {
   const [resources, setResources] = useState([]);
   const [categories, setCategories] = useState([]);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -18,16 +24,24 @@ export default function ResourcesPage() {
       setError('');
       try {
         const params = new URLSearchParams();
+        params.set('page', String(page));
+        params.set('limit', String(PAGE_LIMIT));
         if (search.trim()) params.set('search', search.trim());
         if (selectedCategory) params.set('category', selectedCategory);
-        const query = params.toString();
-        const data = await api.get(`/api/resources${query ? `?${query}` : ''}`);
+        const data = await api.get(`/api/resources?${params.toString()}`);
         if (!controller.signal.aborted) {
           setResources(data.items || []);
           setCategories(data.categories || []);
+          setTotal(typeof data.total === 'number' ? data.total : 0);
+          setTotalPages(Math.max(1, data.totalPages || 1));
         }
       } catch (err) {
-        if (!controller.signal.aborted) setError(err.message);
+        if (!controller.signal.aborted) {
+          setError(err.message);
+          setResources([]);
+          setTotal(0);
+          setTotalPages(1);
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -37,7 +51,22 @@ export default function ResourcesPage() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [search, selectedCategory]);
+  }, [search, selectedCategory, page]);
+
+  const handleSearchChange = (e) => {
+    setSearch(e.target.value);
+    setPage(1);
+  };
+
+  const handleCategoryChange = (cat) => {
+    setSelectedCategory(cat);
+    setPage(1);
+  };
+
+  const handlePageChange = (nextPage) => {
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div className="space-y-6">
@@ -54,7 +83,7 @@ export default function ResourcesPage() {
           <input
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={handleSearchChange}
             placeholder="Search labs, equipment..."
             className="input pl-9"
           />
@@ -64,7 +93,7 @@ export default function ResourcesPage() {
       {categories.length > 0 && (
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => setSelectedCategory('')}
+            onClick={() => handleCategoryChange('')}
             className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
               !selectedCategory
                 ? 'bg-brand-600 text-white shadow-sm'
@@ -76,7 +105,7 @@ export default function ResourcesPage() {
           {categories.map((cat) => (
             <button
               key={cat}
-              onClick={() => setSelectedCategory(cat === selectedCategory ? '' : cat)}
+              onClick={() => handleCategoryChange(cat === selectedCategory ? '' : cat)}
               className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                 selectedCategory === cat
                   ? 'bg-brand-600 text-white shadow-sm'
@@ -90,8 +119,9 @@ export default function ResourcesPage() {
       )}
 
       {error && (
-        <div className="rounded-lg bg-rose-50 p-4 text-sm text-rose-700 ring-1 ring-inset ring-rose-600/20">
-          {error}
+        <div className="flex items-center gap-2 rounded-lg bg-rose-50 p-4 text-sm text-rose-700 ring-1 ring-inset ring-rose-600/20">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
@@ -101,7 +131,7 @@ export default function ResourcesPage() {
             <div key={i} className="card h-64 animate-pulse bg-slate-100" />
           ))}
         </div>
-      ) : resources.length === 0 ? (
+      ) : error ? null : resources.length === 0 ? (
         <div className="card flex flex-col items-center justify-center px-6 py-16 text-center">
           <Layers className="h-10 w-10 text-slate-300" />
           <h2 className="mt-3 text-base font-semibold text-slate-900">No resources found</h2>
@@ -151,6 +181,18 @@ export default function ResourcesPage() {
             </Link>
           ))}
         </div>
+      )}
+
+      {!error && (
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          limit={PAGE_LIMIT}
+          loading={loading}
+          onPageChange={handlePageChange}
+          itemLabel={total === 1 ? 'resource' : 'resources'}
+        />
       )}
     </div>
   );

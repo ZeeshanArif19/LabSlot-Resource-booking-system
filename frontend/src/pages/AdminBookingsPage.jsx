@@ -2,14 +2,19 @@ import { useEffect, useState, useCallback } from 'react';
 import { Check, X, Calendar, Clock, User as UserIcon, AlertCircle } from 'lucide-react';
 import { api } from '../api/client';
 import StatusBadge from '../components/StatusBadge';
+import Pagination from '../components/Pagination';
 import { formatSlotRange } from '../utils/date';
 
 const STATUS_TABS = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', ''];
+const PAGE_LIMIT = 20;
 
 export default function AdminBookingsPage() {
   const [bookings, setBookings] = useState([]);
   const [statusFilter, setStatusFilter] = useState('PENDING');
   const [dateFilter, setDateFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [decisionModal, setDecisionModal] = useState(null); // { booking, action: 'approve' | 'reject' }
@@ -21,21 +26,47 @@ export default function AdminBookingsPage() {
     setError('');
     try {
       const params = new URLSearchParams();
+      params.set('page', String(page));
+      params.set('limit', String(PAGE_LIMIT));
       if (statusFilter) params.set('status', statusFilter);
       if (dateFilter) params.set('date', dateFilter);
-      params.set('limit', '50');
       const data = await api.get(`/api/bookings?${params.toString()}`);
+      const nextTotalPages = Math.max(1, data.totalPages || 1);
+      if (page > nextTotalPages && data.total > 0) {
+        setPage(nextTotalPages);
+        return;
+      }
       setBookings(data.items || []);
+      setTotal(typeof data.total === 'number' ? data.total : 0);
+      setTotalPages(nextTotalPages);
     } catch (err) {
       setError(err.message);
+      setBookings([]);
+      setTotal(0);
+      setTotalPages(1);
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, dateFilter]);
+  }, [statusFilter, dateFilter, page]);
 
   useEffect(() => {
     loadBookings();
   }, [loadBookings]);
+
+  const handleStatusChange = (status) => {
+    setStatusFilter(status);
+    setPage(1);
+  };
+
+  const handleDateChange = (nextDate) => {
+    setDateFilter(nextDate);
+    setPage(1);
+  };
+
+  const handlePageChange = (nextPage) => {
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const openModal = (booking, action) => {
     setRemarks(booking.adminRemarks || '');
@@ -76,11 +107,11 @@ export default function AdminBookingsPage() {
           <input
             type="date"
             value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
+            onChange={(e) => handleDateChange(e.target.value)}
             className="input w-auto"
           />
           {dateFilter && (
-            <button onClick={() => setDateFilter('')} className="btn-secondary px-3">
+            <button onClick={() => handleDateChange('')} className="btn-secondary px-3">
               Clear
             </button>
           )}
@@ -91,7 +122,7 @@ export default function AdminBookingsPage() {
         {STATUS_TABS.map((status) => (
           <button
             key={status || 'ALL'}
-            onClick={() => setStatusFilter(status)}
+            onClick={() => handleStatusChange(status)}
             className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
               statusFilter === status
                 ? 'bg-brand-600 text-white shadow-sm'
@@ -116,7 +147,7 @@ export default function AdminBookingsPage() {
             <div key={i} className="card h-28 animate-pulse bg-slate-100" />
           ))}
         </div>
-      ) : bookings.length === 0 ? (
+      ) : error ? null : bookings.length === 0 ? (
         <div className="card px-6 py-14 text-center text-sm text-slate-500">
           No bookings match the selected filters.
         </div>
@@ -179,6 +210,18 @@ export default function AdminBookingsPage() {
             </div>
           ))}
         </div>
+      )}
+
+      {!error && (
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          limit={PAGE_LIMIT}
+          loading={loading}
+          onPageChange={handlePageChange}
+          itemLabel={total === 1 ? 'booking' : 'bookings'}
+        />
       )}
 
       {decisionModal && (

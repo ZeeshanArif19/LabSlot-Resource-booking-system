@@ -123,4 +123,33 @@ describe('Resources API', () => {
     expect(avail.body.slots).toHaveLength(8);
     expect(avail.body.slots.every((s) => s.available)).toBe(true);
   });
+
+  it('paginates resources while preserving category and search filters', async () => {
+    for (let i = 1; i <= 3; i += 1) {
+      await request(app)
+        .post('/api/resources')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: `Compute Node ${i}`, category: 'Compute', location: `Lab ${i}` })
+        .expect(201);
+    }
+    await request(app)
+      .post('/api/resources')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Oscilloscope', category: 'Electronics', location: 'Lab 9' })
+      .expect(201);
+
+    const page1 = await request(app).get('/api/resources?category=Compute&page=1&limit=2');
+    expect(page1.status).toBe(200);
+    expect(page1.body.items).toHaveLength(2);
+    expect(page1.body.total).toBe(3);
+    expect(page1.body.page).toBe(1);
+    expect(page1.body.totalPages).toBe(2);
+
+    const page2 = await request(app).get('/api/resources?category=Compute&page=2&limit=2');
+    expect(page2.status).toBe(200);
+    expect(page2.body.items).toHaveLength(1);
+    expect(page2.body.total).toBe(3);
+    expect(page2.body.page).toBe(2);
+    expect(page2.body.totalPages).toBe(2);
+  });
 });
